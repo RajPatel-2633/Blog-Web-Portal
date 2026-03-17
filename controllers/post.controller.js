@@ -1,6 +1,7 @@
 import express from 'express'
 import Post from '../models/Post.model.js'
 import { ApiError, BadRequestError, InternalServerError, NotFoundError, UnauthorizedError } from '../utils/ApiError';
+import { ValidationError } from 'sequelize';
 
 const createPost= async(req,res)=>{
     // Get the content from body
@@ -116,4 +117,79 @@ const getPost = async(req,res) =>{
     }
 };
 
-export {createPost,getAllPost,getPost};
+const updatePost = async(req,res)=>{
+    const id= req.user.id;
+    const {id:post_id} = req.params;
+    const{title,content,category,image} = req.body;
+    try{
+        if(!title||!content||!category ||!image){
+    throw new BadRequestError("All fields are required");
+  }
+  const post = await Post.findById(post_id);
+  if(!post){
+    throw new NotFoundError("Post not Found")
+  }
+  if(post.author.toString() != id){
+    throw new UnauthorizedError("You are not allowed to update this post")
+  }
+
+  if(post.isDeleted){
+    throw new NotFoundError("Cannot update deleted post")
+  }
+  post.title = title
+  post.content = content
+  post.category = category
+  post.image = image
+  await post.save();
+  
+  res.status(200).json({
+    success:true,
+    statuscode:200,
+    message:"Post Updated Successfully"
+  })
+    } catch(err){
+        if(err instanceof ApiError) throw err
+        throw new InternalServerError("Failed to update the post");
+
+    }
+}
+
+const deletePost = async(req,res)=>{
+    const {id}=req.params;
+    const user_id = req.user.id;
+    try{
+        if(!id){
+        throw new BadRequestError("Post ID is  required");
+    }
+   const post =  await Post.findById(id);
+   if(!post){
+    throw new NotFoundError("Could not Find Post");
+   }
+    if(post.isDeleted){
+     throw new NotFoundError("Could not find the post");
+   }
+
+
+   if(post.author.toString()!=user_id){
+     throw new UnauthorizedError("You are not allowed to delete this post")
+   }
+
+  
+
+   post.isDeleted = true;
+
+   await post.save();
+
+   return res.status(200).json({
+    success:true,
+    status:200,
+    message:"Post deleted successfuly"
+   })
+    } catch(err){
+        if(err instanceof ApiError) throw err;
+        throw new InternalServerError("Could not delete the post")
+    }
+}
+
+
+export {createPost,getAllPost,getPost,updatePost,deletePost};
